@@ -14,6 +14,7 @@ export type StorageParameters = {
   isKubeDNSShown: boolean;
   isRemoteNodeShown: boolean;
   isPrometheusAppShown: boolean;
+  isICMPv6Shown: boolean;
   isAggregationOff: boolean | null;
   dataMode: DataMode | null;
   groupWorldCards: boolean;

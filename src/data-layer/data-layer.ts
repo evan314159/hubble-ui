@@ -93,6 +93,7 @@ export class DataLayer extends EventEmitter<Handlers> {
       isKubeDNSShown: storage.getShowKubeDns(),
       isRemoteNodeShown: storage.getShowRemoteNode(),
       isPrometheusAppShown: storage.getShowPrometheusApp(),
+      isICMPv6Shown: storage.getShowICMPv6(),
       isAggregationOff: storage.getIsAggregationOff(),
       dataMode: storage.getDataMode(),
       groupWorldCards: storage.getGroupWorldCards(),
