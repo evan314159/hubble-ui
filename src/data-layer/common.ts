@@ -16,4 +16,5 @@ export type StorageParameters = {
   isPrometheusAppShown: boolean;
   isAggregationOff: boolean | null;
   dataMode: DataMode | null;
+  groupWorldCards: boolean;
 };

@@ -95,6 +95,7 @@ export class DataLayer extends EventEmitter<Handlers> {
       isPrometheusAppShown: storage.getShowPrometheusApp(),
       isAggregationOff: storage.getIsAggregationOff(),
       dataMode: storage.getDataMode(),
+      groupWorldCards: storage.getGroupWorldCards(),
     };
   }
 

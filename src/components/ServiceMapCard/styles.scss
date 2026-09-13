@@ -102,3 +102,10 @@
 .accessPoints + .labels {
   margin-top: 0;
 }
+
+// A world destination is a host name or an address, and a full IPv6 address is
+// 39 characters: at the 24px of an access point's port it is wider than the
+// card, at 20px it fits with room to spare.
+.worldDestination {
+  font-size: 20px;
+}
