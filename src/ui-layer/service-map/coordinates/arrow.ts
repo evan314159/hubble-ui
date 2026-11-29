@@ -7,6 +7,7 @@ import { sizes } from '~/ui';
 import { Arrow } from '~/ui/layout/abstract/arrows';
 
 import { CardOffsets } from './helpers/card-offsets';
+import { TrafficKind } from './traffic-kind';
 
 export interface ArrowPort {
   port: number;
@@ -21,6 +22,9 @@ export class ServiceMapArrow extends Arrow {
   @observable
   public accessor receiverId: string | null = null;
   public receiverBBox: XYWH | null = null;
+
+  @observable
+  public accessor kind: TrafficKind = TrafficKind.Allowed;
 
   @observable
   private accessor _flowsInfoIndicatorCoords: XY | null = null;
@@ -72,6 +76,12 @@ export class ServiceMapArrow extends Arrow {
   }
 
   @action
+  public ofKind(kind: TrafficKind): this {
+    this.kind = kind;
+    return this;
+  }
+
+  @action
   public addLinkThroughput(lt: LinkThroughput): this {
     this._linkThroughputs.push(lt);
     return this;
@@ -109,6 +119,11 @@ export class ServiceMapArrow extends Arrow {
   @computed
   public get hasAbnormalVerdict(): boolean {
     return this.verdicts.has(Verdict.Dropped) || this.verdicts.has(Verdict.Error);
+  }
+
+  @computed
+  public get isBlocked(): boolean {
+    return this.kind === TrafficKind.Blocked;
   }
 
   @computed
@@ -276,7 +291,8 @@ export class ServiceMapArrow extends Arrow {
 
   @computed
   public get id(): string {
-    return `${this.senderId ?? ''} -> ${this.receiverId ?? ''}`;
+    const base = `${this.senderId ?? ''} -> ${this.receiverId ?? ''}`;
+    return this.kind === TrafficKind.Allowed ? base : `${base} #${this.kind}`;
   }
 
   @computed

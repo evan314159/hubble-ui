@@ -15,6 +15,8 @@ import css from './styles.scss';
 
 export type Props = ArrowRendererProps & {};
 
+const BLOCKED_DASHARRAY = `${sizes.linkWidth * 4} ${sizes.linkWidth * 3}`;
+
 export const ServiceMapArrowBody = observer(function ServiceMapArrowBody(props: Props) {
   const trajectoryGroup = useRef<SVGGElement | null>(null);
   const handlesGroup = useRef<SVGGElement | null>(null);
@@ -23,6 +25,12 @@ export const ServiceMapArrowBody = observer(function ServiceMapArrowBody(props: 
 
   const strokeColor = (arrow: ServiceMapArrow) =>
     arrow.hasAbnormalVerdict ? colors.arrowStrokeRed : colors.arrowStroke;
+
+  // NOTE: Blocked traffic is its own line (see traffic-kind.ts) -- dashed as
+  // NOTE: well as red, so it still reads as "blocked" where it runs right
+  // NOTE: alongside its allowed twin or for anyone who can't tell the colors
+  // NOTE: apart.
+  const strokeDash = (arrow: ServiceMapArrow) => (arrow.isBlocked ? BLOCKED_DASHARRAY : null);
 
   const handleColor = (arrow: ServiceMapArrow) =>
     arrow.hasAbnormalVerdict ? colors.arrowStrokeRed : colors.arrowHandle;
@@ -36,7 +44,10 @@ export const ServiceMapArrowBody = observer(function ServiceMapArrowBody(props: 
       .data([arrow], d => d.id);
 
     // NOTE: d3 Update set is handled here
-    path.attr('d', d => helpers.svg.arrowLinePath(d.points)).attr('stroke', strokeColor);
+    path
+      .attr('d', d => helpers.svg.arrowLinePath(d.points))
+      .attr('stroke', strokeColor)
+      .attr('stroke-dasharray', strokeDash);
 
     path
       .enter()
@@ -44,6 +55,7 @@ export const ServiceMapArrowBody = observer(function ServiceMapArrowBody(props: 
       .attr('class', 'line')
       .attr('stroke', strokeColor)
       .attr('stroke-width', sizes.linkWidth)
+      .attr('stroke-dasharray', strokeDash)
       .attr('fill', 'none')
       .attr('d', d => helpers.svg.arrowLinePath(d.points));
 

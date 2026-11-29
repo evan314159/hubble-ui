@@ -3,6 +3,8 @@ import ELK, { ElkNode } from 'elkjs/lib/elk.bundled.js';
 import { XY, XYWH } from '~/domain/geometry';
 import { sizes } from '~/ui/vars';
 
+import { TrafficKind } from './traffic-kind';
+
 export interface ElkNodeInput {
   id: string;
   w: number;
@@ -19,6 +21,9 @@ export interface ElkEdgeInput {
   // NOTE: picks where it goes (avoiding other nodes/edges), rather than us
   // NOTE: guessing a position after the fact.
   label?: string;
+  // NOTE: Allowed and blocked traffic between the same pair are separate
+  // NOTE: edges (see traffic-kind.ts); defaults to Allowed.
+  kind?: TrafficKind;
 }
 
 // NOTE: Top padding needs more room than bottom: many edges (every sender
@@ -33,7 +38,7 @@ const GROUP_PAD_SIDE = 20;
 export interface ElkLayoutResult {
   positions: Map<string, XY>;
   namespaceBBoxes: Map<string, XYWH>;
-  // NOTE: { "<senderId>-><receiverId>" -> orthogonal route points }
+  // NOTE: { edgeRouteKey(sender, receiver, kind) -> orthogonal route points }
   edgeRoutes: Map<string, XY[]>;
 }
 
@@ -52,8 +57,25 @@ export function estimateLabelSize(text: string): { width: number; height: number
   return { width: longest * 6 + 8, height: lines.length * 14 };
 }
 
-export function edgeRouteKey(senderId: string, receiverId: string): string {
-  return `${senderId}->${receiverId}`;
+export function edgeRouteKey(
+  senderId: string,
+  receiverId: string,
+  kind: TrafficKind = TrafficKind.Allowed,
+): string {
+  return `${senderId}->${receiverId}#${kind}`;
+}
+
+// NOTE: The kind rides along in the ELK edge id (which only has to be
+// NOTE: unique) so flattenElkLayout can key the route without a side table.
+const EDGE_ID_KIND_SEP = '|';
+
+function elkEdgeId(i: number, kind: TrafficKind): string {
+  return `e${i}${EDGE_ID_KIND_SEP}${kind}`;
+}
+
+function kindFromElkEdgeId(id: string): TrafficKind {
+  const kind = id.slice(id.lastIndexOf(EDGE_ID_KIND_SEP) + 1);
+  return kind === TrafficKind.Blocked ? TrafficKind.Blocked : TrafficKind.Allowed;
 }
 
 // NOTE: How many drawn lines join each namespace island to a *different*
@@ -246,7 +268,7 @@ export function buildElkGraph(nodes: ElkNodeInput[], edges: ElkEdgeInput[]): Elk
     },
     children: [...top, ...orderedGroups],
     edges: edges.map((edge, i) => ({
-      id: `e${i}`,
+      id: elkEdgeId(i, edge.kind ?? TrafficKind.Allowed),
       sources: [edge.sender],
       targets: [edge.receiver],
       labels: edge.label ? [{ text: edge.label, ...estimateLabelSize(edge.label) }] : undefined,
@@ -310,7 +332,9 @@ export function flattenElkLayout(result: ElkNode): ElkLayoutResult {
       points.push({ x: sec.endPoint.x + ox, y: sec.endPoint.y + oy });
     });
 
-    if (points.length > 0) edgeRoutes.set(edgeRouteKey(senderId, receiverId), points);
+    if (points.length > 0) {
+      edgeRoutes.set(edgeRouteKey(senderId, receiverId, kindFromElkEdgeId(edge.id)), points);
+    }
   });
 
   return { positions, namespaceBBoxes, edgeRoutes };

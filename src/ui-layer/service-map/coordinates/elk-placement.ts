@@ -24,6 +24,7 @@ import {
   edgeRouteKey,
   createElk,
 } from './elk-graph';
+import { TRAFFIC_KINDS, TrafficKind, splitLinksByKind } from './traffic-kind';
 
 interface GraphInput {
   nodes: ElkNodeInput[];
@@ -141,8 +142,12 @@ export class ElkServiceMapPlacementStrategy
     return new Map(this._edgeRoutes);
   }
 
-  public getEdgeRoute(senderId: string, receiverId: string): XY[] | null {
-    return this._edgeRoutes.get(edgeRouteKey(senderId, receiverId)) ?? null;
+  public getEdgeRoute(
+    senderId: string,
+    receiverId: string,
+    kind: TrafficKind = TrafficKind.Allowed,
+  ): XY[] | null {
+    return this._edgeRoutes.get(edgeRouteKey(senderId, receiverId, kind)) ?? null;
   }
 
   @computed
@@ -216,14 +221,26 @@ export class ElkServiceMapPlacementStrategy
 
       receivers.forEach((links, receiverId) => {
         if (!measured.has(receiverId)) return;
-        edges.push({
-          sender: senderId,
-          receiver: receiverId,
-          label: formatPortsLabel(links.values()) || undefined,
+
+        // NOTE: One edge per traffic kind present, so ELK routes blocked
+        // NOTE: traffic as its own line alongside the allowed one.
+        const byKind = splitLinksByKind(links.values());
+        TRAFFIC_KINDS.forEach(kind => {
+          const kindLinks = byKind.get(kind);
+          if (kindLinks == null || kindLinks.length === 0) return;
+
+          edges.push({
+            sender: senderId,
+            receiver: receiverId,
+            kind,
+            label: formatPortsLabel(kindLinks.map(kl => kl.link)) || undefined,
+          });
         });
       });
     });
-    edges.sort((a, b) => `${a.sender}>${a.receiver}`.localeCompare(`${b.sender}>${b.receiver}`));
+    edges.sort((a, b) =>
+      `${a.sender}>${a.receiver}#${a.kind}`.localeCompare(`${b.sender}>${b.receiver}#${b.kind}`),
+    );
 
     return { nodes, edges };
   }

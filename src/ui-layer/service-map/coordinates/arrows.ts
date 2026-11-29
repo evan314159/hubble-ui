@@ -5,12 +5,16 @@ import { ArrowStrategy, ArrowsMap } from '~/ui/layout/abstract';
 import { ServiceMapPlacement } from './placement';
 import { ServiceMapArrow } from './arrow';
 import { createCardOffsetAdvancers } from './helpers';
+import { TRAFFIC_KINDS, TrafficKind, splitLinksByKind } from './traffic-kind';
 
 // NOTE: This strategy determines coords of arrows that are to be rendered on
-// NOTE: ServiceMap. There's one arrow per (sender, receiver) pair -- ports,
-// NOTE: protocols, verdicts etc. across every access point that pair talks
-// NOTE: over are aggregated onto that single arrow (see ServiceMapArrow) and
+// NOTE: ServiceMap. There's one arrow per (sender, receiver, traffic kind) --
+// NOTE: allowed and blocked traffic get separate lines (see traffic-kind.ts),
+// NOTE: and within each, ports, protocols, verdicts etc. across every access
+// NOTE: point are aggregated onto that single arrow (see ServiceMapArrow) and
 // NOTE: shown as a label, rather than routing a separate line into each port.
+const FALLBACK_BLOCKED_SHIFT = 20;
+
 export class ServiceMapArrowStrategy extends ArrowStrategy {
   @observable
   private accessor placement: ServiceMapPlacement;
@@ -48,16 +52,26 @@ export class ServiceMapArrowStrategy extends ArrowStrategy {
         const receiverBBox = bboxes.get(receiverId);
         if (receiverBBox == null) return;
 
-        const arrow = ServiceMapArrow.new().from(senderId, senderBBox).to(receiverId, receiverBBox);
-        arrows.set(arrow.id, arrow);
+        const byKind = splitLinksByKind(links.values());
 
-        links.forEach(link => {
-          arrow
-            .addLinkThroughput(link.throughput)
-            .addVerdicts(link.verdicts)
-            .addAuthTypes(link.authTypes)
-            .setEncryption(link.isEncrypted)
-            .addPort(link.destinationPort, link.ipProtocol);
+        TRAFFIC_KINDS.forEach(kind => {
+          const kindLinks = byKind.get(kind);
+          if (kindLinks == null || kindLinks.length === 0) return;
+
+          const arrow = ServiceMapArrow.new()
+            .from(senderId, senderBBox)
+            .to(receiverId, receiverBBox)
+            .ofKind(kind);
+          arrows.set(arrow.id, arrow);
+
+          kindLinks.forEach(({ link, verdicts }) => {
+            arrow
+              .addLinkThroughput(link.throughput)
+              .addVerdicts(verdicts)
+              .addAuthTypes(link.authTypes)
+              .setEncryption(link.isEncrypted)
+              .addPort(link.destinationPort, link.ipProtocol);
+          });
         });
       });
     });
@@ -71,7 +85,7 @@ export class ServiceMapArrowStrategy extends ArrowStrategy {
       if (arrow.senderId == null || arrow.receiverId == null) return;
       if (arrow.senderBBox == null || arrow.receiverBBox == null) return;
 
-      const route = this.placement.getEdgeRoute(arrow.senderId, arrow.receiverId);
+      const route = this.placement.getEdgeRoute(arrow.senderId, arrow.receiverId, arrow.kind);
 
       if (route != null && route.length > 0) {
         // NOTE: Each edge gets its own ELK-picked boundary point, not one
@@ -86,8 +100,14 @@ export class ServiceMapArrowStrategy extends ArrowStrategy {
         const senderBBox = arrow.senderBBox;
         const receiverBBox = arrow.receiverBBox;
 
-        const start = { x: senderBBox.x + senderBBox.w / 2, y: senderBBox.y };
-        const end = { x: receiverBBox.x + receiverBBox.w / 2, y: receiverBBox.y + receiverBBox.h };
+        // NOTE: Nudge a blocked line sideways so it doesn't sit exactly on
+        // NOTE: top of its allowed twin until ELK's route arrives.
+        const dx = arrow.kind === TrafficKind.Blocked ? FALLBACK_BLOCKED_SHIFT : 0;
+        const start = { x: senderBBox.x + senderBBox.w / 2 + dx, y: senderBBox.y };
+        const end = {
+          x: receiverBBox.x + receiverBBox.w / 2 + dx,
+          y: receiverBBox.y + receiverBBox.h,
+        };
 
         arrow.addPoint(start).addPoint(end).buildPointsAroundSenderAndReceiver(offsets);
       }
@@ -137,7 +157,9 @@ export class ServiceMapArrowStrategy extends ArrowStrategy {
       if (arrow.receiverId == null || arrow.ports.length !== 1) return;
 
       const port = arrow.ports[0];
-      const key = `${arrow.receiverId}:${port.port}/${port.protocol}`;
+      // NOTE: Kind is part of the key: converging an allowed and a blocked
+      // NOTE: line onto one entry point would undo drawing them separately.
+      const key = `${arrow.receiverId}:${port.port}/${port.protocol}#${arrow.kind}`;
 
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key)!.push(arrow);
