@@ -76,7 +76,7 @@ export const ServiceMapCard = observer(function ServiceMapCard(props: Props) {
 
     // NOTE: A per-DNS-name card is titled with its name, so listing that name
     // NOTE: again under it would say nothing.
-    return destinations.filter(d => d.label !== props.card.caption);
+    return destinations.filter(d => d.expired || d.label !== props.card.caption);
   }, [
     isAggregateWorldCard,
     props.flows,
