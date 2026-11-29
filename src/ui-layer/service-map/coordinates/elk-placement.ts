@@ -187,9 +187,11 @@ export class ElkServiceMapPlacementStrategy
     const included = new Set<string>();
 
     const hidden = this.hiddenCardIds;
+    const dropUnconnected = this.isNarrowingLinks;
 
     this.cardsList.forEach(card => {
       if (hidden.has(card.id)) return;
+      if (dropUnconnected && !this.hasConnections(card.id)) return;
 
       const isSpecial = this.isSpecialCard(card);
       if (isSpecial || isAllNamespaces || currentNs == null || card.namespace === currentNs) {
@@ -252,6 +254,32 @@ export class ElkServiceMapPlacementStrategy
   // NOTE: own so it groups into that namespace's island instead.
   private isSpecialCard(card: ServiceCard): boolean {
     return card.namespace == null && (card.isWorld || card.isHost || card.isRemoteNode);
+  }
+
+  // NOTE: Cards and links are filtered separately: a card arrives via its own
+  // NOTE: service event and is only checked against identity entries, while
+  // NOTE: its links are also checked against Hide ICMPv6 / Hide kube-dns /
+  // NOTE: port entries. With a verdict, HTTP status or flow filter active,
+  // NOTE: a card whose every link was filtered out would otherwise still be
+  // NOTE: laid out -- alone, in a namespace island that has nothing matching
+  // NOTE: the filter. Without any such filter an unconnected card is kept, as
+  // NOTE: before.
+  @computed
+  private get isNarrowingLinks(): boolean {
+    return (
+      this.controls.verdicts.size > 0 ||
+      !!this.controls.httpStatus ||
+      this.controls.flowFilters.length > 0
+    );
+  }
+
+  private hasConnections(cardId: string): boolean {
+    const nonEmpty = (m?: { size: number }) => m != null && m.size > 0;
+
+    return (
+      nonEmpty(this.connections.outgoings.get(cardId)) ||
+      nonEmpty(this.connections.incomings.get(cardId))
+    );
   }
 
   private isConnectedToNamespace(cardId: string, ns: string): boolean {
